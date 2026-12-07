@@ -24,7 +24,7 @@ Stock `larp` only supported keyboard-as-gamepad buttons with no mouse input. Our
 | **Confirm / Accept** | `Enter` | `A` |
 | **Jump / Handbrake** | `Space` | `A` |
 | **Crouch / Back** | `Ctrl` / `Backspace` | `B` |
-| **Melee** | `B` | `X` |
+| **Reload / Melee** | `R` | `X` |
 | **Interact / Enter or Exit Vehicle** | `F` or `E` | `Y` |
 | **Weapon / Item Wheel** | Hold `Tab` | Left Bumper (`LB`) |
 | **Next Inventory Panel** | Middle click while holding `Tab` | `LB` + `RB` |
@@ -51,14 +51,16 @@ Use `profile = classic`, `profile = modern` or `profile = custom` in `controls.i
 - **Keyboard driving** (on by default in Classic PC, configurable with `keyboard_driving` in `controls.ini`). At the wheel, `W` / `S` are gas / brake, `A` / `D` steer, `Space` is the handbrake, and `Shift` / `Ctrl` lean.
 - **No vehicle camera auto-center** (`vehicle_auto_center = 0`, or `LARP_VEHICLE_AUTO_CENTER=0`): in a vehicle the camera stays where you left it.
 
-- **Horn / radio / headlights** (Classic PC binds `G`, `Q` and `H`). With keyboard driving enabled, these keys sound the horn, open the radio / vehicle menu, and toggle headlights.
+- **Horn / radio / headlights** (Classic PC binds `E` for the horn and `H` for headlights, as classic PC layouts do; `radio_wheel` is unbound, so `Q` stays `RB` at the wheel and the mouse wheel changes station). With keyboard driving enabled, these keys sound the horn, press D-pad Left (indicator / vehicle menu), and toggle headlights.
 
 - **Pilot-seat flight keys** (`flight_throttle_up/down`, `flight_yaw_left/right`, `flight_pitch_down/up`, `flight_roll_left/right`, `flight_fire`, `flight_gear`; unbound by default, the **Classic PC** profile binds the keys below): in the pilot's seat of a plane or helicopter the keys send the pad inputs of the game's aircraft scheme: throttle / climb `RT`, brake / descend `LT`, yaw left / right `X` / `B`, pitch and roll on the left stick, fire `RB`, landing gear `L3`. Classic PC profile defaults (the keys of upstream PRs #482 / #794 plus the numpad as alternates): `W` or `Num8` nose down, `S` or `Num5` nose up, `A` or `Num4` roll left, `D` or `Num6` roll right, `Q` or `Num7` yaw left, `E` or `Num9` yaw right, `Num+` / `Num-` throttle up / down (`LMB` / `RMB` are `RT` / `LT` as always), `Space` or `Num0` fire, `G` landing gear. NumLock must be on for the numpad keys. A key bound to flying does only that while flying; `LMB` / `RMB` stay `RT` / `LT`. `flight_mouse = 1` (or `LARP_FLIGHT_MOUSE=1`, off by default) flies pitch / roll with the mouse instead of turning the camera. Not yet verified in game: the aircraft pad mapping follows the scheme described in upstream PRs #482 and #794.
 
 These need build 1.0.2.1 (checked at start) and change nothing when left off.
 
 ### Puzzle drag (swipe / drag / turn minigames)
-When a puzzle shows the **R** stick icon, hold **R** or **Mouse5** and move the mouse in the indicated direction. You can keep the mouse still to hold the angle, or trace a circle to turn the stick. Release the button to center it.
+When a puzzle shows the **R** stick icon, hold **Mouse5** and move the mouse in the indicated direction. You can keep the mouse still to hold the angle, or trace a circle to turn the stick. Release the button to center it.
+
+At the wheel (hotwiring and other two-stick minigames), `W` / `A` / `S` / `D` are the whole left stick while a drag key is held, diagonals included, instead of gas / brake: for example hold **Mouse5**, hold `D` and move the mouse left.
 
 Classic PC uses **Mouse4** for left-stick puzzles. Both drag bindings are editable in F10 or with `left_stick_drag` and `right_stick_drag`. The camera pauses during a drag. `stick_drag_range` (default 400 mouse counts) sets how far you move the mouse to reach the edge of the stick's range.
 

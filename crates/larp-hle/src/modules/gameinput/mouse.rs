@@ -388,7 +388,7 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
         key: "right_stick_drag",
         aliases: &[],
         label: "Puzzle drag: right stick (R icon)",
-        about: "When a puzzle shows the R stick icon, hold R or Mouse5 and move the mouse. Releasing it centers the stick. The binding can be changed here.",
+        about: "When a puzzle shows the R stick icon, hold Mouse5 (Classic PC) and move the mouse. Releasing it centers the stick. The binding can be changed here.",
         default_text: "none",
     },
     ControlMeta {
@@ -1573,8 +1573,8 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("walk", "G"),
     // Space -> A (jump / climb; handbrake in a vehicle).
     ("jump", "SPACE"),
-    // B -> X (melee / reload).
-    ("reload", "B"),
+    // R -> X (reload; melee without a gun).
+    ("reload", "R"),
     // Shift -> L3 (run).
     ("sprint", "SHIFT"),
     // Ctrl -> B (crouch / rest; headlights in a vehicle, superseded by headlights=H).
@@ -1601,14 +1601,16 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("shoot_key", "X"),
     ("handbrake", "SPACE"),
     ("right_stick_mouse", "ALT"),
-    ("horn", "G"),
-    // Q in a vehicle -> D-pad Left (radio on foot; indicator / vehicle menu at the wheel).
-    ("radio_wheel", "Q"),
+    // E at the wheel is the horn, as classic PC layouts have it (not Y, which would get out).
+    ("horn", "E"),
+    // Q stays RB at the wheel too (cover on foot; tab right in the mod shop).
+    // D-pad Left at the wheel is not a radio wheel; the mouse wheel changes station.
+    ("radio_wheel", "none"),
     ("headlights", "H"),
     // Added after the profile shipped (see `PRESET_ADDITIONS`): puzzle drag
     // on the mouse's side buttons, and classic PC flight keys (pilot seat only).
     ("left_stick_drag", "MOUSE4"),
-    ("right_stick_drag", "R, MOUSE5"),
+    ("right_stick_drag", "MOUSE5"),
     // The game's aircraft keys as upstream PR #482 defines them (WASD pitch / roll,
     // Q / E yaw, Space fire; LMB / RMB stay the throttle triggers), plus the
     // numpad as classic PC games have it (NumLock on). No key is bound twice.
@@ -1703,7 +1705,18 @@ fn matches_preset(entries: &HashMap<String, String>, p: Profile) -> bool {
 const OLD_CLASSIC: &[&[(&str, &str)]] = &[
     // Before the ini names were fixed (#371): `sprint` pressed A, `jump` X,
     // `crouch` L3 and `reload` B, so the preset named them by that button.
-    &[("sprint", "SPACE"), ("jump", "B"), ("crouch", "SHIFT"), ("reload", "CTRL"), ("map", "none")],
+    &[
+        ("sprint", "SPACE"),
+        ("jump", "B"),
+        ("crouch", "SHIFT"),
+        ("reload", "CTRL"),
+        ("horn", "G"),
+        ("radio_wheel", "Q"),
+        ("right_stick_drag", "R, MOUSE5"),
+        ("map", "none"),
+    ],
+    // Before the classic PC keys: B reloaded, G was the horn and Q the radio at the wheel.
+    &[("reload", "B"), ("horn", "G"), ("radio_wheel", "Q"), ("right_stick_drag", "R, MOUSE5"), ("map", "none")],
     // Before `view` became a name of the map: the preset bound the map as
     // `view = V, M` with `map = none`, which now leaves it unbound.
     &[("map", "none")],
@@ -2833,7 +2846,13 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     let mut right_trigger = bound_trigger(cfg.right_trigger_vk, MB_LEFT);
     let mut left_y = on(cfg.move_up) - on(cfg.move_down);
     let mut left_x = on(cfg.move_right) - on(cfg.move_left);
-    if driving {
+    // A stick minigame at the wheel (hotwiring): while a puzzle drag key is
+    // held, W / A / S / D are the whole left stick (eight directions, on the
+    // stick's rim) instead of gas / brake, and the mouse moves the dragged stick.
+    let wheel_puzzle = driving && (left_drag_held || right_drag_held);
+    if wheel_puzzle {
+        (left_x, left_y) = normalize_unit_circle(left_x, left_y);
+    } else if driving {
         apply_driving_overrides(
             &cfg,
             keys,
@@ -3086,8 +3105,8 @@ mod tests {
             entries = parse_ini_text(&text);
             assert_eq!(load_profile(&mut text, &mut entries), Profile::Classic);
             assert_eq!(entries.get("cover").map(String::as_str), Some("Q, MOUSE3"));
-            assert_eq!(entries.get("reload").map(String::as_str), Some("B"));
-            assert_eq!(entries.get("right_stick_drag").map(String::as_str), Some("R, MOUSE5"));
+            assert_eq!(entries.get("reload").map(String::as_str), Some("R"));
+            assert_eq!(entries.get("right_stick_drag").map(String::as_str), Some("MOUSE5"));
             assert_eq!(entries.get("sensitivity").map(String::as_str), Some("2.0"));
             assert_eq!(parse_ini_text(&text), entries);
         }
@@ -3217,10 +3236,14 @@ sensitivity = 2.0
         // F / E interact or enter (Y), not D-pad Right.
         assert_eq!(press(b'F'), Y);
         assert_eq!(press(b'E'), Y);
-        // R moves the puzzle stick without pressing a pad button.
-        assert_eq!(press(b'R'), 0);
-        assert!(any_bound_vk_held(&[ks(b'R')], 0, &b.right_drag_vks));
+        // R reloads (X), as classic PC layouts have it; Mouse5 moves the puzzle stick.
+        assert_eq!(press(b'R'), X);
+        assert!(!any_bound_vk_held(&[ks(b'R')], 0, &b.right_drag_vks));
         assert!(any_bound_vk_held(&[], MB_X2, &b.right_drag_vks));
+        // At the wheel E is the horn, not Y (which would get out), and Q stays RB.
+        assert_eq!(b.horn_vks, vec![b'E']);
+        assert_eq!(eval_buttons(&b, &[ks(b'E')], 0, true, false, false) & Y, 0);
+        assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), RIGHT_SHOULDER);
         assert_eq!(press(b'Q'), RIGHT_SHOULDER);
         assert_eq!(press(b'C'), RIGHT_STICK);
         // Tab is the loadout / holster (LB); CapsLock is focus (LS+RS).
@@ -3232,12 +3255,11 @@ sensitivity = 2.0
             LEFT_SHOULDER | RIGHT_SHOULDER,
         );
         assert_eq!(eval_buttons(&b, &[], MB_MIDDLE, false, false, false), RIGHT_SHOULDER);
-        // Keyboard B still sends melee (X).
-        assert_eq!(press(b'B'), X);
-        // In a vehicle: Space handbrake is A (same button), G horn, Q D-pad Left, H headlights.
+        // B is free.
+        assert_eq!(press(b'B'), 0);
+        // In a vehicle: Space handbrake is A (same button), E horn, Q RB, H headlights.
         assert_eq!(eval_buttons(&b, &[ks(0x20)], 0, true, false, false), A);
-        assert_eq!(eval_buttons(&b, &[ks(b'G')], 0, true, false, false), LEFT_STICK);
-        assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), LEFT);
+        assert_eq!(eval_buttons(&b, &[ks(b'E')], 0, true, false, false), LEFT_STICK);
         assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), B);
         // On foot G walks (no pad button) and H is only headlights in a vehicle.
         assert_eq!(press(b'G'), 0);
@@ -3670,7 +3692,7 @@ left_stick_drag = CAPSLOCK
         unique.dedup();
         assert_eq!(all.len(), unique.len(), "a key is bound to two flight actions: {all:?}");
         assert_eq!(b.left_drag_vks, vec![0x05]);
-        assert_eq!(b.right_drag_vks, vec![b'R', 0x06]);
+        assert_eq!(b.right_drag_vks, vec![0x06]);
         for k in PRESET_ADDITIONS {
             assert!(CLASSIC_PRESET.iter().any(|&(n, _)| n == *k), "{k} is not in the preset");
             assert!(CONTROLS.iter().any(|m| m.key == *k && m.default_text == "none"), "{k}: unbound by default");
