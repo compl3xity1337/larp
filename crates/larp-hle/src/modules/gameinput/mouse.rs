@@ -2634,6 +2634,29 @@ fn apply_driving_overrides(
     *left_y = on(0x10) - on(0x11);
 }
 
+/// At the wheel: while a puzzle drag key is held (`drag_held`), W / A / S / D
+/// are the whole left stick, on its rim, and the triggers are left alone;
+/// otherwise the normal driving keys apply ([`apply_driving_overrides`]).
+#[allow(clippy::too_many_arguments)]
+fn apply_wheel_left_stick(
+    cfg: &Bindings,
+    keys: &[KeyState],
+    mb: u32,
+    radial_wheel_active: bool,
+    cinematic: bool,
+    drag_held: bool,
+    buttons: &mut u32,
+    left_trigger: &mut f32,
+    right_trigger: &mut f32,
+    (left_x, left_y): (&mut f32, &mut f32),
+) {
+    if drag_held {
+        (*left_x, *left_y) = normalize_unit_circle(*left_x, *left_y);
+    } else {
+        apply_driving_overrides(cfg, keys, mb, radial_wheel_active, cinematic, buttons, left_trigger, right_trigger, left_y);
+    }
+}
+
 /// The game's stick dead zone, cleared radially for the puzzle drag (as the
 /// mouse-look curve does) so a small drag already registers its direction.
 const DRAG_DEAD_ZONE: f32 = 0.24;
@@ -2849,20 +2872,18 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     // A stick minigame at the wheel (hotwiring): while a puzzle drag key is
     // held, W / A / S / D are the whole left stick (eight directions, on the
     // stick's rim) instead of gas / brake, and the mouse moves the dragged stick.
-    let wheel_puzzle = driving && (left_drag_held || right_drag_held);
-    if wheel_puzzle {
-        (left_x, left_y) = normalize_unit_circle(left_x, left_y);
-    } else if driving {
-        apply_driving_overrides(
+    if driving {
+        apply_wheel_left_stick(
             &cfg,
             keys,
             mb,
             wheel_open,
             cinematic,
+            left_drag_held || right_drag_held,
             &mut buttons,
             &mut left_trigger,
             &mut right_trigger,
-            &mut left_y,
+            (&mut left_x, &mut left_y),
         );
     } else if flying {
         apply_flight_overrides(
@@ -3608,6 +3629,32 @@ left_stick_drag = CAPSLOCK
         let (mut cin_buttons, mut cin_lt, mut cin_rt, mut cin_ly) = (0u32, 1.0, 1.0, 0.0);
         apply_driving_overrides(&cfg, &[], MB_LEFT | MB_RIGHT, false, true, &mut cin_buttons, &mut cin_lt, &mut cin_rt, &mut cin_ly);
         assert_eq!((cin_buttons, cin_lt, cin_rt), (0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn wheel_puzzle_wasd_is_the_left_stick_until_the_drag_key_is_released() {
+        let cfg = default_bindings();
+        // Left stick and triggers as `mnk_pad` reads them before the wheel overrides.
+        let run = |keys: &[KeyState], drag_held: bool| {
+            let on = |vk: u8| if key_held(keys, vk) { 1.0 } else { 0.0 };
+            let (mut lx, mut ly) = (on(cfg.move_right) - on(cfg.move_left), on(cfg.move_up) - on(cfg.move_down));
+            let (mut lt, mut rt, mut buttons) = (0.0, 0.0, 0);
+            apply_wheel_left_stick(&cfg, keys, 0, false, false, drag_held, &mut buttons, &mut lt, &mut rt, (&mut lx, &mut ly));
+            (lx, ly, lt, rt)
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        // Drag held: each key is a full stick direction, the triggers stay off.
+        for (k, x, y) in [(b'W', 0.0, 1.0), (b'S', 0.0, -1.0), (b'A', -1.0, 0.0), (b'D', 1.0, 0.0)] {
+            let (lx, ly, lt, rt) = run(&[ks(k)], true);
+            assert!(near(lx, x) && near(ly, y) && lt == 0.0 && rt == 0.0, "{} -> ({lx}, {ly}, {lt}, {rt})", k as char);
+        }
+        // A diagonal stays on the rim.
+        let (lx, ly, lt, rt) = run(&[ks(b'W'), ks(b'D')], true);
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        assert!(near(lx, d) && near(ly, d) && lt == 0.0 && rt == 0.0, "W+D -> ({lx}, {ly})");
+        // Drag released: W / S are gas / brake again, A / D steer, no stick Y.
+        assert_eq!(run(&[ks(b'W'), ks(b'D')], false), (1.0, 0.0, 0.0, 1.0));
+        assert_eq!(run(&[ks(b'S'), ks(b'A')], false), (-1.0, 0.0, 1.0, 0.0));
     }
 
     #[test]
