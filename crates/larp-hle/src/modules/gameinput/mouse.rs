@@ -1589,10 +1589,10 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("focus", "CAPSLOCK"),
     ("confirm", "ENTER"),
     ("cancel", "BACKSPACE"),
-    ("view", "V, M"),
     ("menu", "ESC"),
     ("pause", "P"),
-    ("map", "none"),
+    // M -> View (the map); V stays the camera change (`camera`).
+    ("map", "M"),
     ("dpad_up", "UP, T"),
     ("dpad_down", "DOWN"),
     ("dpad_left", "LEFT"),
@@ -1703,7 +1703,10 @@ fn matches_preset(entries: &HashMap<String, String>, p: Profile) -> bool {
 const OLD_CLASSIC: &[&[(&str, &str)]] = &[
     // Before the ini names were fixed (#371): `sprint` pressed A, `jump` X,
     // `crouch` L3 and `reload` B, so the preset named them by that button.
-    &[("sprint", "SPACE"), ("jump", "B"), ("crouch", "SHIFT"), ("reload", "CTRL")],
+    &[("sprint", "SPACE"), ("jump", "B"), ("crouch", "SHIFT"), ("reload", "CTRL"), ("map", "none")],
+    // Before `view` became a name of the map: the preset bound the map as
+    // `view = V, M` with `map = none`, which now leaves it unbound.
+    &[("map", "none")],
 ];
 
 /// Recognize the old preset bindings so an update can add the new shortcuts.
@@ -3114,6 +3117,28 @@ mod tests {
         let mut edited = old.clone();
         edited.insert("walk".into(), "none".into());
         assert_eq!(infer_profile(&edited), Profile::Custom);
+    }
+
+    #[test]
+    fn classic_m_opens_the_map_and_files_with_the_old_map_lines_are_migrated() {
+        let classic = build_bindings(&preset_entries(Profile::Classic));
+        assert_eq!(eval_buttons(&classic, &[ks(b'M')], 0, false, false, false), VIEW);
+        assert_eq!(eval_buttons(&classic, &[ks(b'V')], 0, false, false, false) & VIEW, 0);
+        // A Classic file saved with `view = V, M` and `map = none`.
+        let mut text = "profile = classic
+sensitivity = 2.0
+".to_owned();
+        let mut old = preset_entries(Profile::Classic);
+        old.insert("view".into(), "V, M".into());
+        old.insert("map".into(), "none".into());
+        for (key, value) in &old {
+            text = upsert_ini_key(&text, key, &[], value);
+        }
+        let mut entries = parse_ini_text(&text);
+        assert_eq!(load_profile(&mut text, &mut entries), Profile::Classic);
+        assert_eq!(entries.get("map").map(String::as_str), Some("M"));
+        assert_eq!(eval_buttons(&build_bindings(&entries), &[ks(b'M')], 0, false, false, false), VIEW);
+        assert_eq!(entries.get("sensitivity").map(String::as_str), Some("2.0"));
     }
 
     #[test]
