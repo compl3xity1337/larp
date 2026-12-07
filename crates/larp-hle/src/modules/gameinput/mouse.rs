@@ -2549,7 +2549,10 @@ fn eval_buttons(
         buttons |= if cinematic { X } else { A };
     }
 
-    if cfg.focus_vks.iter().copied().any(|vk| bound_vk_held(keys, mb, vk)) {
+    // A key that is also a puzzle-drag key only drags: holding it must not
+    // press focus (LS + RS) as well.
+    let drag_key = |vk: u8| cfg.left_drag_vks.contains(&vk) || cfg.right_drag_vks.contains(&vk);
+    if cfg.focus_vks.iter().copied().any(|vk| !drag_key(vk) && bound_vk_held(keys, mb, vk)) {
         buttons |= LEFT_STICK | RIGHT_STICK;
     }
 
@@ -3469,6 +3472,25 @@ aim_key = K
         assert_eq!(parse_vk("Mouse5"), Some(0x06));
         assert_eq!(vk_name(0x05), "Mouse4");
         assert_eq!(vk_name(0x06), "Mouse5");
+    }
+
+    #[test]
+    fn puzzle_drag_key_does_not_also_press_focus() {
+        // Default focus includes Mouse5; a Custom file that also drags on Mouse5
+        // must not send LS + RS while the drag key is held.
+        let b = build_bindings(&parse_ini_text("right_stick_drag = MOUSE5
+left_stick_drag = CAPSLOCK
+"));
+        assert_eq!(b.focus_vks, vec![0x14, 0x06]);
+        assert_eq!(eval_buttons(&b, &[], MB_X2, false, false, false) & (LEFT_STICK | RIGHT_STICK), 0);
+        assert_eq!(eval_buttons(&b, &[ks(0x14)], 0, false, false, false) & (LEFT_STICK | RIGHT_STICK), 0);
+        // The Classic PC preset keeps focus on CapsLock and drag on Mouse4 / Mouse5.
+        let mut entries = HashMap::new();
+        apply_profile_to(&mut String::new(), &mut entries, Profile::Classic);
+        let c = build_bindings(&entries);
+        assert_eq!(eval_buttons(&c, &[], MB_X2, false, false, false) & (LEFT_STICK | RIGHT_STICK), 0);
+        assert_eq!(eval_buttons(&c, &[], MB_X1, false, false, false) & (LEFT_STICK | RIGHT_STICK), 0);
+        assert_eq!(eval_buttons(&c, &[ks(0x14)], 0, false, false, false), LEFT_STICK | RIGHT_STICK);
     }
 
     #[test]
